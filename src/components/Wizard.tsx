@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import {
   EFFECTS, INTENSITIES, MUSIC, OPENINGS, RELATIONSHIPS, STYLES, THEMES, labelOf,
 } from "@/lib/domain/options";
@@ -13,6 +13,10 @@ import { MusicUploader } from "./MusicUploader";
 import { VoiceRecorder } from "./VoiceRecorder";
 
 type Draft = Partial<Record<keyof NewGreetingInput, string>>;
+// The exact shape GreetingExperience expects, taken from the component itself.
+type GreetingView = ComponentProps<typeof GreetingExperience>["greeting"];
+type DraftStyle = Parameters<typeof draftMessage>[0]["style"];
+
 const DRAFT_KEY = "dcfm-draft-v1";
 const TITLES = ["People", "Style", "Message", "Music & Voice", "Experience", "Preview"];
 const INITIAL: Draft = { music: "none", effect: "none", intensity: "balanced", opening: "envelope", theme: "classic-christmas" };
@@ -25,6 +29,7 @@ export function Wizard({ season }: { season: Season }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<{ url: string } | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
+  const [restored, setRestored] = useState(false);
 
   // Restore an unfinished draft saved on this device.
   useEffect(() => {
@@ -32,10 +37,13 @@ export function Wizard({ season }: { season: Season }) {
       const saved = localStorage.getItem(DRAFT_KEY);
       if (saved) setDraft({ ...INITIAL, ...JSON.parse(saved) });
     } catch { /* storage unavailable: start fresh */ }
+    setRestored(true);
   }, []);
+  // Only save after the restore has run, so defaults never overwrite a saved draft.
   useEffect(() => {
+    if (!restored) return;
     try { localStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* ignore */ }
-  }, [draft]);
+  }, [draft, restored]);
 
   const set = (k: keyof NewGreetingInput, v: string) => {
     setDraft((d) => ({ ...d, [k]: v }));
@@ -97,12 +105,23 @@ export function Wizard({ season }: { season: Season }) {
   }
 
   const preview = {
-    recipientName: draft.recipientName || "Your friend", senderName: draft.senderName || "You",
-    nickname: draft.nickname || undefined, message: draft.message || "Your message will appear here.",
-    theme: draft.theme ?? "classic-christmas", opening: draft.opening ?? "envelope", effect: draft.effect ?? "none",
-    music: draft.music ?? "none", intensity: draft.intensity ?? "balanced", season, surpriseMessage: draft.surpriseMessage || undefined,
+    recipientName: draft.recipientName || "Your friend",
+    senderName: draft.senderName || "You",
+    nickname: draft.nickname || undefined,
+    message: draft.message || "Your message will appear here.",
+    theme: (draft.theme ?? "classic-christmas") as GreetingView["theme"],
+    opening: (draft.opening ?? "envelope") as GreetingView["opening"],
+    effect: (draft.effect ?? "none") as GreetingView["effect"],
+    music: (draft.music ?? "none") as GreetingView["music"],
+    intensity: (draft.intensity ?? "balanced") as GreetingView["intensity"],
+    season,
+    surpriseMessage: draft.surpriseMessage || undefined,
     voiceUrl: draft.voiceNoteId ? `/api/voice/${draft.voiceNoteId}` : undefined,
-    musicUrl: draft.customMusicId ? `/api/voice/${draft.customMusicId}` : draft.music && draft.music !== "none" && draft.music !== "custom" ? `/audio/${draft.music}.mp3` : undefined,
+    musicUrl: draft.customMusicId
+      ? `/api/voice/${draft.customMusicId}`
+      : draft.music && draft.music !== "none" && draft.music !== "custom"
+        ? `/audio/${draft.music}.mp3`
+        : undefined,
   };
 
   return (
@@ -144,7 +163,7 @@ export function Wizard({ season }: { season: Season }) {
               })}
             />
             <button type="button" className="btn ghost" disabled={!draft.style}
-              onClick={() => set("message", draftMessage({ recipientName: draft.recipientName ?? "", senderName: draft.senderName ?? "", nickname: draft.nickname, style: draft.style as any }, season))}>
+              onClick={() => set("message", draftMessage({ recipientName: draft.recipientName ?? "", senderName: draft.senderName ?? "", nickname: draft.nickname, style: draft.style as DraftStyle }, season))}>
               Insert a sample for my style
             </button>
             <label className="field"><span>Your greeting message</span>
